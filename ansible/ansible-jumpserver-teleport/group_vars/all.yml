@@ -1,0 +1,51 @@
+---
+# =========================================================================
+# Variables generales. Los valores sensibles (marcados VAULT) NO deben
+# quedar en texto plano en un repo real: moverlos a group_vars/vault.yml
+# y encriptar con `ansible-vault create group_vars/vault.yml`.
+# Acá se dejan como placeholders para que el proyecto corra "out of the box"
+# en el homelab; cambiarlos antes de exponer el servicio.
+# =========================================================================
+
+docker_data_root: /opt/bastion-stack
+
+# ---------------------------------------------------------------------
+# JumpServer (imagen "all-in-one" jms_all: un solo contenedor, pensada
+# para pruebas/PoC. Para producción real JumpServer recomienda el stack
+# multi-contenedor (core/koko/lion/magnus/chen/redis/mysql) vía su script
+# oficial install.sh; ver README.md de este proyecto para el link).
+# ---------------------------------------------------------------------
+jumpserver_version: "v4.6.0"          # fijar versión; validar la última estable en:
+                                       # https://github.com/jumpserver/jumpserver/releases
+jumpserver_container_name: jumpserver
+jumpserver_data_dir: "{{ docker_data_root }}/jumpserver/data"
+jumpserver_web_http_port: 8080        # host:80 del contenedor
+jumpserver_web_https_port: 8443       # host:443 del contenedor
+jumpserver_ssh_port: 2222             # host:2222 (Koko)
+# SECRET_KEY y BOOTSTRAP_TOKEN: generar valores propios (>=32 chars aleatorios).
+# Ejemplo: openssl rand -base64 37
+jumpserver_secret_key: "CHANGE_ME_SECRET_KEY_MIN_32_CHARS_RANDOM"      # VAULT
+jumpserver_bootstrap_token: "CHANGE_ME_BOOTSTRAP_TOKEN_MIN_16_CHARS"   # VAULT
+jumpserver_db_engine: sqlite          # jms_all soporta sqlite embebido para PoC;
+                                       # para algo más real, apuntar a un
+                                       # MySQL/PostgreSQL externo (ver comentarios
+                                       # en el template docker-compose de jumpserver).
+
+# ---------------------------------------------------------------------
+# Teleport Community Edition (un solo contenedor con auth+proxy+ssh
+# combinados: modo "todo en uno", adecuado para un bastión chico).
+# ---------------------------------------------------------------------
+teleport_version: "16.4.10"           # validar última versión CE compatible con
+                                       # tu licencia en: https://goteleport.com/download/
+teleport_image: "public.ecr.aws/gravitational/teleport-distroless"
+teleport_container_name: teleport
+teleport_data_dir: "{{ docker_data_root }}/teleport/data"
+teleport_config_dir: "{{ docker_data_root }}/teleport/config"
+teleport_cluster_name: "homelab-bastion"
+teleport_web_port: 3080
+teleport_auth_port: 3025
+teleport_ssh_proxy_port: 3023
+teleport_ssh_node_port: 3022
+# Token estático para unir nodos/usuarios de prueba. En un despliegue real
+# usar `tctl tokens add` (tokens de un solo uso) en vez de uno estático.
+teleport_static_token: "CHANGE_ME_STATIC_JOIN_TOKEN"  # VAULT

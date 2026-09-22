@@ -1,0 +1,6 @@
+---
+- name: restart jumpserver
+  community.docker.docker_container:
+    name: "{{ jumpserver_container_name }}"
+    state: started
+    restart: true

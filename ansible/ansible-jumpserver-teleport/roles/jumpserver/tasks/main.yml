@@ -1,0 +1,72 @@
+---
+# Despliega JumpServer Community Edition en un único contenedor usando la
+# imagen "all-in-one" (jumpserver/jms_all), pensada por el proyecto para
+# pruebas rápidas: agrupa core + koko + lion + magnus + chen + celery +
+# redis + (sqlite u otra DB externa) en un solo proceso supervisado.
+#
+# Referencia oficial (validar antes de usar en producción):
+#   https://docs.jumpserver.org/  -> sección de instalación con Docker
+#
+# Para un despliegue de producción "real" JumpServer recomienda el stack
+# multi-contenedor (docker-compose con core/koko/lion/magnus/chen/redis/db
+# separados) vía su instalador oficial (curl -sSL https://.../install.sh).
+# Se deja como TODO documentado para la etapa de "hardening" del obligatorio.
+
+- name: Crear directorio de datos persistentes de JumpServer
+  ansible.builtin.file:
+    path: "{{ jumpserver_data_dir }}"
+    state: directory
+    mode: "0750"
+
+- name: Crear red docker dedicada para JumpServer
+  community.docker.docker_network:
+    name: "{{ jumpserver_network_name }}"
+    state: present
+
+- name: Descargar imagen jumpserver/jms_all
+  community.docker.docker_image:
+    name: "jumpserver/jms_all:{{ jumpserver_version }}"
+    source: pull
+
+- name: Desplegar contenedor JumpServer (all-in-one)
+  community.docker.docker_container:
+    name: "{{ jumpserver_container_name }}"
+    image: "jumpserver/jms_all:{{ jumpserver_version }}"
+    state: started
+    restart_policy: unless-stopped
+    networks:
+      - name: "{{ jumpserver_network_name }}"
+    published_ports:
+      - "{{ jumpserver_web_http_port }}:80"
+      - "{{ jumpserver_web_https_port }}:443"
+      - "{{ jumpserver_ssh_port }}:2222"
+    volumes:
+      - "{{ jumpserver_data_dir }}/core/data:/opt/jumpserver/data"
+      - "{{ jumpserver_data_dir }}/core/logs:/opt/jumpserver/logs"
+      - "{{ jumpserver_data_dir }}/koko/data:/opt/koko/data"
+      - "{{ jumpserver_data_dir }}/lion/data:/opt/lion/data"
+      - "{{ jumpserver_data_dir }}/redis/data:/opt/redis/data"
+      - "{{ jumpserver_data_dir }}/core/db:/opt/jumpserver/data/db"   # sólo aplica si DB_ENGINE=sqlite3
+    env:
+      SECRET_KEY: "{{ jumpserver_secret_key }}"
+      BOOTSTRAP_TOKEN: "{{ jumpserver_bootstrap_token }}"
+      DB_ENGINE: "{{ jumpserver_db_engine }}"
+      # Si se usa una base externa (recomendado fuera de PoC), descomentar y
+      # completar, y eliminar el volumen core/db de arriba:
+      # DB_HOST: "mysql.homelab.local"
+      # DB_PORT: "3306"
+      # DB_USER: "jumpserver"
+      # DB_PASSWORD: "{{ jumpserver_db_password }}"
+      # DB_NAME: "jumpserver"
+      LOG_LEVEL: "ERROR"
+  notify: restart jumpserver
+
+- name: Esperar a que la API web de JumpServer responda
+  ansible.builtin.uri:
+    url: "http://127.0.0.1:{{ jumpserver_web_http_port }}/api/health/"
+    status_code: [200, 404]
+    validate_certs: false
+  register: jms_health
+  retries: 30
+  delay: 10
+  until: jms_health.status is defined

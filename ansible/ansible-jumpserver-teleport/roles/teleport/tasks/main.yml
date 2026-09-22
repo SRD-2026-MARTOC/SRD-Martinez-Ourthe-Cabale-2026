@@ -1,0 +1,70 @@
+---
+# Despliega Teleport Community Edition en un único contenedor (auth + proxy
+# + ssh en el mismo proceso), usando la imagen distroless oficial.
+#
+# OJO licencia: Teleport CE (desde la v16) sólo puede usarse comercialmente
+# por organizaciones con <100 empleados y <10MM USD de ingresos anuales.
+# Para el caso ficticio del obligatorio (empresa de ~500 empleados) esto no
+# aplicaría; se despliega igual acá como alternativa evaluada y documentada
+# en la justificación técnica (ver comparación con JumpServer).
+#
+# Referencia oficial: https://goteleport.com/docs/installation/
+
+- name: Crear directorios de config y datos persistentes de Teleport
+  ansible.builtin.file:
+    path: "{{ item }}"
+    state: directory
+    mode: "0750"
+  loop:
+    - "{{ teleport_config_dir }}"
+    - "{{ teleport_data_dir }}"
+
+- name: Generar teleport.yaml desde plantilla
+  ansible.builtin.template:
+    src: teleport.yaml.j2
+    dest: "{{ teleport_config_dir }}/teleport.yaml"
+    mode: "0640"
+  notify: restart teleport
+
+- name: Crear red docker dedicada para Teleport
+  community.docker.docker_network:
+    name: "{{ teleport_network_name }}"
+    state: present
+
+- name: Descargar imagen de Teleport
+  community.docker.docker_image:
+    name: "{{ teleport_image }}:{{ teleport_version }}"
+    source: pull
+
+- name: Desplegar contenedor Teleport (auth+proxy+ssh)
+  community.docker.docker_container:
+    name: "{{ teleport_container_name }}"
+    image: "{{ teleport_image }}:{{ teleport_version }}"
+    state: started
+    restart_policy: unless-stopped
+    networks:
+      - name: "{{ teleport_network_name }}"
+    published_ports:
+      - "{{ teleport_web_port }}:{{ teleport_web_port }}"
+      - "{{ teleport_auth_port }}:{{ teleport_auth_port }}"
+      - "{{ teleport_ssh_proxy_port }}:{{ teleport_ssh_proxy_port }}"
+      - "{{ teleport_ssh_node_port }}:{{ teleport_ssh_node_port }}"
+    volumes:
+      - "{{ teleport_config_dir }}/teleport.yaml:/etc/teleport.yaml:ro"
+      - "{{ teleport_data_dir }}:/var/lib/teleport"
+    command: ["teleport", "start", "--config=/etc/teleport.yaml"]
+  notify: restart teleport
+
+- name: Esperar a que el puerto web de Teleport responda
+  ansible.builtin.wait_for:
+    host: 127.0.0.1
+    port: "{{ teleport_web_port }}"
+    delay: 5
+    timeout: 120
+
+- name: Recordatorio para crear el primer usuario local
+  ansible.builtin.debug:
+    msg: >
+      Crear el primer usuario admin ejecutando dentro del contenedor:
+      docker exec -it {{ teleport_container_name }} tctl users add admin
+      --roles=editor,access --logins=root,admin
