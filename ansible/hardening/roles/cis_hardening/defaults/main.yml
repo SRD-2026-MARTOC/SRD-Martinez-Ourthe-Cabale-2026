@@ -1,0 +1,11 @@
+---
+# Usuario administrativo y su llave pública
+cis_admin_user: sysadmin
+cis_admin_pubkey_path: "../../../../../sysadmin_ed25519.pub"
+
+##Usuario para acceso a servidor via ssh
+cis_ssh_allow_users: "sysadmin"
+cis_ssh_max_auth_tries: 4
+cis_ssh_login_grace_time: 60
+cis_ssh_client_alive_interval: 15
+cis_ssh_client_alive_count_max: 3

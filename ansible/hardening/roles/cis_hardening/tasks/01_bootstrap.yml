@@ -1,0 +1,6 @@
+---
+- name: "Cargar llave pública del administrador"
+  ansible.posix.authorized_key:
+    user: "{{ cis_admin_user }}"
+    key: "{{ lookup('file', cis_admin_pubkey_path) }}"
+    state: present

@@ -1,0 +1,8 @@
+
+---
+
+#handler luego de aplicar config ssh
+- name: Reload sshd
+  ansible.builtin.service:
+    name: sshd
+    state: reloaded

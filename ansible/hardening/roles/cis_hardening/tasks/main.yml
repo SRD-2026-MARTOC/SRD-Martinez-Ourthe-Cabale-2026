@@ -1,0 +1,9 @@
+---
+- name: Bootstrap de acceso
+  ansible.builtin.import_tasks: 01_bootstrap.yml
+  tags: [bootstrap]
+
+- name: Config ssh
+  ansible.builtin.import_tasks: 02_ssh-hard.yml
+  tags: [ssh]
+
