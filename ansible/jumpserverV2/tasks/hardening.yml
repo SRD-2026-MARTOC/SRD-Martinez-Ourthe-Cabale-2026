@@ -1,0 +1,156 @@
+---
+- name: Actualizar paquetes
+  ansible.builtin.dnf:
+    name: '*'
+    state: latest
+    update_cache: true
+  when: jumpserver_update_packages | bool
+
+- name: Instalar herramientas y servicios base
+  ansible.builtin.dnf:
+    name: [curl, wget, tar, gettext, openssl, iptables-nft, python3, python3-dnf, python3-firewall, python3-libselinux, firewalld, audit, chrony, openssh-server, sudo, container-selinux]
+    state: present
+
+- name: Establecer hostname
+  ansible.builtin.hostname:
+    name: "{{ jumpserver_hostname }}"
+
+- name: Mantener SELinux enforcing
+  ansible.posix.selinux:
+    policy: targeted
+    state: enforcing
+
+#- name: Instalar clave del administrador existente
+#  ansible.posix.authorized_key:
+#    user: "{{ jumpserver_admin_user }}"
+#    key: "{{ jumpserver_admin_public_key }}"
+#    state: present
+
+- name: Comprobar una nueva conexión por clave y sudo antes de restringir SSH
+  ansible.builtin.command:
+    argv:
+      - ssh
+      - -o
+      - BatchMode=yes
+      - -o
+      - PasswordAuthentication=no
+      - -o
+      - KbdInteractiveAuthentication=no
+      - -o
+      - StrictHostKeyChecking=yes
+      - -o
+      - ControlPath=none
+      - -p
+      - "{{ ansible_port | default(22) | string }}"
+      - -i
+      - "{{ ansible_ssh_private_key_file | expanduser }}"
+      #- "{{ jumpserver_admin_user }}@{{ ansible_host }}"
+      - sudo -n true
+  delegate_to: localhost
+  become: false
+  changed_when: false
+  when: not ansible_check_mode
+
+- name: Configurar SSH globalmente antes de cualquier Include o Match
+  ansible.builtin.blockinfile:
+    path: /etc/ssh/sshd_config
+    insertbefore: BOF
+    marker: '# {mark} ANSIBLE JUMPSERVER'
+    block: |
+      PermitRootLogin no
+      PubkeyAuthentication yes
+      PasswordAuthentication no
+      KbdInteractiveAuthentication no
+      PermitEmptyPasswords no
+      MaxAuthTries 3
+      LoginGraceTime 30
+      X11Forwarding no
+      AllowAgentForwarding no
+      AllowTcpForwarding no
+      PermitTunnel no
+      ClientAliveInterval 300
+      ClientAliveCountMax 2
+      LogLevel VERBOSE
+      AllowUsers {{ jumpserver_admin_user }}
+    validate: /usr/sbin/sshd -t -f %s
+  notify: Recargar SSH
+
+- name: Activar servicios básicos
+  ansible.builtin.service:
+    name: "{{ item }}"
+    enabled: true
+    state: started
+  loop: [sshd, firewalld, auditd, chronyd]
+
+- name: Asignar interfaz externa a public
+  ansible.posix.firewalld:
+    zone: public
+    interface: "{{ jumpserver_external_interface }}"
+    permanent: true
+    immediate: true
+    state: enabled
+
+- name: Autorizar SSH desde redes de administración
+  ansible.posix.firewalld:
+    zone: public
+    rich_rule: 'rule family="ipv4" source address="{{ item }}" port port="{{ ansible_port | default(22) }}" protocol="tcp" accept'
+    permanent: true
+    immediate: true
+    state: enabled
+  loop: "{{ jumpserver_admin_cidrs }}"
+
+- name: Quitar servicios abiertos por defecto en public
+  ansible.posix.firewalld:
+    zone: public
+    service: "{{ item }}"
+    permanent: true
+    immediate: true
+    state: disabled
+  loop: [ssh, cockpit, dhcpv6-client]
+
+- name: Aplicar sysctl compatibles con Docker
+  ansible.posix.sysctl:
+    name: "{{ item.key }}"
+    value: "{{ item.value }}"
+    sysctl_file: /etc/sysctl.d/60-jumpserver.conf
+    reload: true
+  loop: "{{ settings | dict2items }}"
+  vars:
+    settings:
+      kernel.randomize_va_space: '2'
+      kernel.kptr_restrict: '2'
+      fs.suid_dumpable: '0'
+      net.ipv4.conf.all.accept_redirects: '0'
+      net.ipv4.conf.default.accept_redirects: '0'
+      net.ipv4.conf.all.send_redirects: '0'
+      net.ipv4.conf.default.send_redirects: '0'
+      net.ipv4.conf.all.accept_source_route: '0'
+      net.ipv4.conf.default.accept_source_route: '0'
+      net.ipv4.tcp_syncookies: '1'
+      net.ipv4.ip_forward: '1'
+
+- name: Crear directorio de configuración de journald
+  ansible.builtin.file:
+    path: /etc/systemd/journald.conf.d
+    state: directory
+    mode: '0755'
+
+- name: Configurar logs persistentes y acotados
+  ansible.builtin.copy:
+    dest: /etc/systemd/journald.conf.d/jumpserver.conf
+    mode: '0644'
+    content: |
+      [Journal]
+      Storage=persistent
+      SystemMaxUse=1G
+      MaxRetentionSec=30day
+  register: journal_config
+
+- name: Aplicar configuración de logs
+  ansible.builtin.service:
+    name: systemd-journald
+    state: restarted
+  when: journal_config.changed
+
+- name: Aplicar cambios SSH
+  ansible.builtin.meta: flush_handlers

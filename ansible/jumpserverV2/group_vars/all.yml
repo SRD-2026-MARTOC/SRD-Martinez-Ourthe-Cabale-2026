@@ -1,0 +1,20 @@
+---
+# Modo de prueba: instalar aplicación sin modificar SSH ni aplicar hardening.
+jumpserver_hardening_enabled: false
+jumpserver_hostname: JumpServer
+# Objetivo: Rocky Linux 10.2 / x86_64 (CPU x86-64-v3).
+jumpserver_version: v5.0.0
+# Opcional: sha256:<digest verificado del tarball oficial>
+jumpserver_installer_checksum: ""
+jumpserver_installer_dir: "/opt/jumpserver-installer-{{ jumpserver_version }}"
+# jumpserver_admin_user: sysadmin
+# Completar con la clave pública de la identidad usada por Ansible.
+# jumpserver_admin_public_key: ""
+# Sustituir por las redes IPv4 reales; incluir la IP origen del controlador.
+# jumpserver_admin_cidrs: []
+# jumpserver_client_cidrs: []
+# jumpserver_external_interface: "{{ ansible_default_ipv4.interface }}"
+jumpserver_domains: "{{ ansible_host }}:80"
+jumpserver_timezone: America/Montevideo
+jumpserver_docker_subnet: 192.168.250.0/24
+# jumpserver_update_packages: true

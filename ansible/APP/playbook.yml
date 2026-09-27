@@ -1,0 +1,174 @@
+---
+- name: Preparar APP-Server y publicar la intranet CDG
+  hosts: cdg_servers
+  become: true
+  gather_facts: false
+  vars:
+    server_hostname: APP-Server
+    site_dir: /usr/share/nginx/cdg-intranet
+    update_all_packages: false
+
+  pre_tasks:
+    - name: Verificar que se completaron los datos SSH
+      ansible.builtin.assert:
+        that:
+          - (ansible_host | default('PENDIENTE')) != 'PENDIENTE'
+          - (ansible_user | default('PENDIENTE')) != 'PENDIENTE'
+        fail_msg: Completar ansible_host y ansible_user en inventory.ini antes de ejecutar.
+
+    - name: Recopilar información del servidor
+      ansible.builtin.setup:
+
+    - name: Verificar el sistema operativo compatible
+      ansible.builtin.assert:
+        that:
+          - ansible_facts['distribution'] == 'Rocky'
+          - ansible_facts['distribution_version'] is version('10.2', '==')
+        fail_msg: >-
+          Este playbook requiere Rocky Linux 10.2. Se detectó
+          {{ ansible_facts['distribution'] }} {{ ansible_facts['distribution_version'] }}.
+
+  tasks:
+    - name: Configurar el hostname
+      ansible.builtin.hostname:
+        name: "{{ server_hostname }}"
+
+    - name: Agregar resolución local sin reemplazar localhost
+      ansible.builtin.lineinfile:
+        path: /etc/hosts
+        regexp: '^127\.0\.1\.1\s+'
+        line: "127.0.1.1 {{ server_hostname }}"
+
+    - name: Actualizar el sistema si se solicita
+      ansible.builtin.dnf:
+        name: '*'
+        state: latest
+        update_cache: true
+      when: update_all_packages | bool
+
+    - name: Instalar Nginx y herramientas de firewall y SELinux
+      ansible.builtin.dnf:
+        name:
+          - nginx
+          - firewalld
+          - python3-firewall
+          - policycoreutils-python-utils
+        state: present
+
+    - name: Permitir SSH antes de iniciar el firewall
+      ansible.posix.firewalld:
+        service: ssh
+        permanent: true
+        offline: true
+        state: enabled
+
+    - name: Permitir el puerto SSH si es personalizado
+      ansible.posix.firewalld:
+        port: "{{ ansible_port | default(22) }}/tcp"
+        permanent: true
+        offline: true
+        state: enabled
+      when: (ansible_port | default(22) | int) != 22
+
+    - name: Habilitar e iniciar firewalld
+      ansible.builtin.systemd_service:
+        name: firewalld
+        enabled: true
+        state: started
+
+    - name: Permitir HTTP
+      ansible.posix.firewalld:
+        service: http
+        permanent: true
+        immediate: true
+        state: enabled
+
+    - name: Crear el directorio del sitio
+      ansible.builtin.file:
+        path: "{{ site_dir }}"
+        state: directory
+        owner: root
+        group: root
+        mode: '0755'
+
+    - name: Copiar HTML y logos existentes
+      ansible.builtin.copy:
+        src: "files/{{ item }}"
+        dest: "{{ site_dir }}/{{ item }}"
+        owner: root
+        group: root
+        mode: '0644'
+      loop:
+        - index.html
+        - ort.png
+        - cdg_uy.png
+
+    - name: Definir el contexto SELinux del sitio
+      community.general.sefcontext:
+        target: "{{ site_dir }}(/.*)?"
+        setype: httpd_sys_content_t
+        state: present
+      when: ansible_facts['selinux']['status'] == 'enabled'
+
+    - name: Aplicar contexto SELinux a los archivos publicados
+      ansible.builtin.command:
+        argv: [restorecon, -Rv, "{{ site_dir }}"]
+      register: restorecon_result
+      changed_when: restorecon_result.stdout | length > 0
+      when: ansible_facts['selinux']['status'] == 'enabled'
+
+    - name: Configurar la intranet como sitio predeterminado
+      ansible.builtin.template:
+        src: cdg-intranet.conf.j2
+        dest: /etc/nginx/conf.d/cdg-intranet.conf
+        owner: root
+        group: root
+        mode: '0644'
+        backup: true
+      notify: Recargar nginx
+
+    - name: Configurar Nginx sin el sitio predeterminado de Rocky
+      ansible.builtin.copy:
+        src: files/nginx.conf
+        dest: /etc/nginx/nginx.conf
+        owner: root
+        group: root
+        mode: '0644'
+        backup: true
+        validate: /usr/sbin/nginx -t -c %s
+      notify: Recargar nginx
+
+    - name: Verificar configuración completa de Nginx
+      ansible.builtin.command: /usr/sbin/nginx -t
+      changed_when: false
+      when: not ansible_check_mode
+
+    - name: Habilitar e iniciar Nginx
+      ansible.builtin.systemd_service:
+        name: nginx
+        enabled: true
+        state: started
+
+    - name: Aplicar recarga pendiente antes de comprobar el sitio
+      ansible.builtin.meta: flush_handlers
+
+    - name: Comprobar respuesta HTTP y archivos del sitio desde el servidor
+      ansible.builtin.uri:
+        url: "http://127.0.0.1/{{ item }}"
+        status_code: 200
+        return_content: true
+      loop:
+        - index.html
+        - ort.png
+        - cdg_uy.png
+      register: site_response
+      failed_when: >-
+        site_response.status != 200 or
+        (item == 'index.html' and 'Bienvenidos a la intranet' not in (site_response.content | default('')))
+      when: not ansible_check_mode
+
+  handlers:
+    - name: Recargar nginx
+      ansible.builtin.systemd_service:
+        name: nginx
+        state: reloaded
