@@ -99,6 +99,24 @@ variable "ip_gateway" {
   default     = null
 }
 
+variable "dns_servers" {
+  description = "Servidores DNS que cloud-init configura en la VM (vacío = no se configuran)"
+  type        = list(string)
+  default     = []
+}
+
+variable "ci_user" {
+  description = "Usuario que cloud-init configura en la VM (null = el usuario por defecto de la imagen, sin claves)"
+  type        = string
+  default     = null
+}
+
+variable "ssh_public_keys" {
+  description = "Claves públicas SSH que cloud-init agrega al authorized_keys de ci_user"
+  type        = list(string)
+  default     = []
+}
+
 variable "os_type" {
   description = "Tipo de sistema operativo (ver documentación de Proxmox)"
   type        = string

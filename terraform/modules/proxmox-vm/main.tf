@@ -51,6 +51,21 @@ resource "proxmox_virtual_environment_vm" "vm" {
         gateway = var.ip_address == "dhcp" ? null : var.ip_gateway
       }
     }
+
+    dynamic "user_account" {
+      for_each = var.ci_user != null ? [1] : []
+      content {
+        username = var.ci_user
+        keys     = var.ssh_public_keys
+      }
+    }
+
+    dynamic "dns" {
+      for_each = length(var.dns_servers) > 0 ? [1] : []
+      content {
+        servers = var.dns_servers
+      }
+    }
   }
 
   operating_system {
