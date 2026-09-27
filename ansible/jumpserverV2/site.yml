@@ -1,0 +1,91 @@
+---
+- name: Preparar Rocky Linux e instalar JumpServer Community
+  hosts: jumpservers
+  become: true
+  gather_facts: true
+  pre_tasks:
+    - name: Validar plataforma y parámetros de instalación
+      ansible.builtin.assert:
+        that:
+          - ansible_distribution == 'Rocky'
+          - ansible_distribution_version == '10.2'
+          - ansible_architecture == 'x86_64'
+          - ansible_memtotal_mb >= 7500
+          - ansible_processor_vcpus >= 4
+          - jumpserver_version is match('^v[0-9]+\.[0-9]+\.[0-9]+$')
+          - jumpserver_domains is match('^[a-zA-Z0-9.,:-]+$')
+          - jumpserver_timezone is match('^[a-zA-Z_]+/[a-zA-Z_/]+$')
+        fail_msg: La instalación requiere Rocky 10.2, x86_64, 4 CPU, 8 GB RAM y parámetros de aplicación válidos.
+    - name: Validar requisitos exclusivos del hardening
+      when: jumpserver_hardening_enabled | default(true) | bool
+      block:
+        - name: Validar usuario, clave pública y redes
+          ansible.builtin.assert:
+            that:
+              - jumpserver_admin_user | default('root') != 'root'
+              - ansible_user == jumpserver_admin_user | default('')
+              - jumpserver_admin_public_key | default('') is match('^ssh-(ed25519|rsa) |^ecdsa-sha2-')
+              - jumpserver_admin_cidrs | default([]) | length > 0
+              - jumpserver_client_cidrs | default([]) | length > 0
+              - ansible_selinux.status == 'enabled'
+            fail_msg: Completar usuario, clave pública y redes de hardening en group_vars/all.yml, y habilitar SELinux.
+        - name: Validar redes IPv4 sin parámetros de shell
+          ansible.builtin.assert:
+            that:
+              - item is match('^([0-9]{1,3}\.){3}[0-9]{1,3}/[0-9]{1,2}$')
+          loop: "{{ jumpserver_admin_cidrs + jumpserver_client_cidrs }}"
+        - name: Validar nombre de interfaz
+          ansible.builtin.assert:
+            that:
+              - jumpserver_external_interface is match('^[a-zA-Z0-9_.:-]+$')
+        - name: Obtener origen de la conexión sin sudo
+          ansible.builtin.command: printenv SSH_CONNECTION
+          become: false
+          register: ssh_connection_origin
+          changed_when: false
+          check_mode: false
+        - name: Validar CIDR y origen SSH antes de modificar el firewall
+          ansible.builtin.command:
+            argv:
+              - /usr/bin/python3
+              - -c
+              - |
+                import ipaddress, sys
+                networks = [ipaddress.IPv4Network(n) for n in sys.argv[2].split(',')]
+                for n in sys.argv[3].split(','):
+                    ipaddress.IPv4Network(n)
+                ipaddress.IPv4Network(sys.argv[4])
+                source = ipaddress.ip_address(sys.argv[1].split()[0])
+                assert any(source in n for n in networks), 'La IP origen SSH no está en jumpserver_admin_cidrs'
+              - "{{ ssh_connection_origin.stdout }}"
+              - "{{ jumpserver_admin_cidrs | join(',') }}"
+              - "{{ jumpserver_client_cidrs | join(',') }}"
+              - "{{ jumpserver_docker_subnet }}"
+          become: false
+          changed_when: false
+          check_mode: false
+  tasks:
+    - name: Instalar dependencias mínimas sin hardening
+      ansible.builtin.dnf:
+        name: [curl, wget, tar, gettext, openssl, iptables-nft, python3, python3-dnf, python3-libselinux, container-selinux]
+        state: present
+      when: not (jumpserver_hardening_enabled | default(true) | bool)
+    - name: Establecer hostname de la VM
+      ansible.builtin.hostname:
+        name: "{{ jumpserver_hostname }}"
+      when: not (jumpserver_hardening_enabled | default(true) | bool)
+    - name: Aplicar hardening
+      ansible.builtin.import_tasks: tasks/hardening.yml
+      when: jumpserver_hardening_enabled | default(true) | bool
+    - name: Instalar aplicación
+      ansible.builtin.import_tasks: tasks/jumpserver.yml
+  handlers:
+    - name: Recargar SSH
+      ansible.builtin.service:
+        name: sshd
+        state: reloaded
+    - name: Reiniciar JumpServer
+      ansible.builtin.systemd:
+        name: jumpserver
+        state: restarted
+        daemon_reload: true
