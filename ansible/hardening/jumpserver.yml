@@ -1,0 +1,7 @@
+---
+- name: JumpServer (PAM) endurecido
+  hosts: jumpservers
+  become: true
+  roles:
+    - cis_hardening
+    - jumpserver
