@@ -1,0 +1,46 @@
+---
+- name: Crear servicio persistente de JumpServer
+  ansible.builtin.template:
+    src: jumpserver.service.j2
+    dest: /etc/systemd/system/jumpserver.service
+    owner: root
+    group: root
+    mode: "0644"
+  notify: Reiniciar JumpServer
+
+- name: Verificar si firewalld está activo
+  ansible.builtin.command: systemctl is-active firewalld
+  register: jumpserver_firewalld_state
+  changed_when: false
+  failed_when: false
+  check_mode: false
+
+- name: Permitir puerto web de JumpServer en firewalld
+  ansible.posix.firewalld:
+    port: "{{ jumpserver_http_port }}/tcp"
+    permanent: true
+    immediate: true
+    state: enabled
+  when: jumpserver_firewalld_state.stdout == 'active'
+
+- name: Aplicar configuración antes de comprobar salud
+  ansible.builtin.meta: flush_handlers
+
+- name: Habilitar JumpServer al arranque
+  ansible.builtin.systemd:
+    name: jumpserver
+    enabled: true
+    state: started
+    daemon_reload: true
+
+- name: Esperar respuesta HTTP local de JumpServer
+  ansible.builtin.uri:
+    url: "http://127.0.0.1:{{ jumpserver_http_port }}/core/auth/login/"
+    headers:
+      Host: "{{ jumpserver_domains.split(',')[0] }}"
+    status_code: [200, 302]
+  register: jumpserver_health
+  until: jumpserver_health.status | default(0) in [200, 302]
+  retries: 60
+  delay: 10
+  when: not ansible_check_mode

@@ -1,0 +1,18 @@
+[Unit]
+Description=JumpServer Community
+Requires=docker.service
+After=network-online.target firewalld.service docker.service
+Wants=network-online.target
+PartOf=docker.service
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+WorkingDirectory={{ jumpserver_installer_dir }}
+ExecStart={{ jumpserver_installer_dir }}/jmsctl.sh start
+ExecStop={{ jumpserver_installer_dir }}/jmsctl.sh stop
+TimeoutStartSec=1800
+TimeoutStopSec=300
+
+[Install]
+WantedBy=multi-user.target

@@ -1,0 +1,33 @@
+---
+- name: Validar plataforma y parámetros de instalación
+  ansible.builtin.assert:
+    that:
+      - ansible_facts['os_family'] == 'RedHat'
+      - ansible_facts['architecture'] == 'x86_64'
+      - ansible_facts['memtotal_mb'] >= jumpserver_min_memory_mb
+      - ansible_facts['processor_vcpus'] >= jumpserver_min_vcpus
+      - jumpserver_version is match('^v[0-9]+\.[0-9]+\.[0-9]+$')
+      - jumpserver_domains is match('^[a-zA-Z0-9.,:-]+$')
+      - jumpserver_timezone is match('^[a-zA-Z_]+/[a-zA-Z_/]+$')
+    fail_msg: >-
+      JumpServer requiere EL x86_64 con {{ jumpserver_min_vcpus }} CPU y
+      {{ jumpserver_min_memory_mb }} MB de RAM, y parámetros válidos.
+
+- name: Establecer hostname
+  ansible.builtin.hostname:
+    name: "{{ jumpserver_hostname }}"
+
+- name: Instalar dependencias
+  ansible.builtin.dnf:
+    name:
+      - curl
+      - wget
+      - tar
+      - gettext
+      - openssl
+      - iptables-nft
+      - python3-libselinux
+      - container-selinux
+      - coreutils
+      - util-linux
+    state: present

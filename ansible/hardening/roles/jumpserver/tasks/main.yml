@@ -1,0 +1,12 @@
+---
+- name: Validaciones previas
+  ansible.builtin.import_tasks: 01_prereqs.yml
+  tags: [jumpserver, jumpserver_prereqs]
+
+- name: Instalación de JumpServer
+  ansible.builtin.import_tasks: 02_install.yml
+  tags: [jumpserver, jumpserver_install]
+
+- name: Servicio y verificación
+  ansible.builtin.import_tasks: 03_service.yml
+  tags: [jumpserver, jumpserver_service]

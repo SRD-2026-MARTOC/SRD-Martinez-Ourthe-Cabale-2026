@@ -1,0 +1,22 @@
+---
+# Versión del instalador oficial (https://github.com/jumpserver/installer/releases)
+# v5.0.0 no sirve para Community: las imágenes web/core/koko/chen v5.0.0-ce no
+# están publicadas en Docker Hub.
+jumpserver_version: v4.10.19
+# sha256 del tarball del instalador; dejar "" para no verificarlo
+jumpserver_installer_checksum: "sha256:3a9fb2b5256ae60eff1340cca24a1546157d09fc174244b342f38e4117418f87"
+jumpserver_installer_dir: "/opt/jumpserver-installer-{{ jumpserver_version }}"
+jumpserver_install_timeout: 3600
+
+jumpserver_hostname: JumpServer
+jumpserver_http_port: 80
+jumpserver_domains: "{{ ansible_host }}:{{ jumpserver_http_port }}"
+jumpserver_timezone: America/Montevideo
+# Idioma de la interfaz: zh/en/ja/es/ko/ru/vi
+jumpserver_language: es
+jumpserver_docker_subnet: 192.168.250.0/24
+jumpserver_volume_dir: /data/jumpserver
+
+# Requisitos mínimos del instalador
+jumpserver_min_memory_mb: 7500
+jumpserver_min_vcpus: 4

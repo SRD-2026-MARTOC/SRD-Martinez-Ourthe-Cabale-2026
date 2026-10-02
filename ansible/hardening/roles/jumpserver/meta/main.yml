@@ -1,0 +1,12 @@
+galaxy_info:
+  author: Martinez - Ourthe Cabale
+  description: Instalación de JumpServer Community (PAM) con el instalador oficial
+  license: MIT
+  min_ansible_version: "2.15"
+  platforms:
+    - name: EL
+      versions:
+        - "9"
+        - "10"
+
+dependencies: []

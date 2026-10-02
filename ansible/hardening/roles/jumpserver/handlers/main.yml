@@ -1,0 +1,6 @@
+---
+- name: Reiniciar JumpServer
+  ansible.builtin.systemd:
+    name: jumpserver
+    state: restarted
+    daemon_reload: true

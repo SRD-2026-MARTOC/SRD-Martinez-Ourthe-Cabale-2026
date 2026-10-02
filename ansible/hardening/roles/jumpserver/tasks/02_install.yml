@@ -1,0 +1,137 @@
+---
+- name: Crear directorio privado de configuración
+  ansible.builtin.file:
+    path: /opt/jumpserver/config
+    state: directory
+    owner: root
+    group: root
+    mode: "0700"
+
+# Se usa curl en lugar de get_url: el get_url de ansible-core < 2.15 falla con
+# Python >= 3.12 en el destino (Rocky 10) por el argumento 'cert_file'.
+- name: Descargar instalador oficial versionado
+  ansible.builtin.command:
+    argv:
+      - curl
+      - -fsSL
+      - --retry
+      - "3"
+      - -o
+      - "/opt/jumpserver-installer-{{ jumpserver_version }}.tar.gz"
+      - "https://github.com/jumpserver/installer/releases/download/{{ jumpserver_version }}/jumpserver-installer-{{ jumpserver_version }}.tar.gz"
+    creates: "/opt/jumpserver-installer-{{ jumpserver_version }}.tar.gz"
+
+- name: Proteger instalador descargado
+  ansible.builtin.file:
+    path: "/opt/jumpserver-installer-{{ jumpserver_version }}.tar.gz"
+    owner: root
+    group: root
+    mode: "0600"
+  when: not ansible_check_mode
+
+- name: Verificar checksum del instalador
+  ansible.builtin.stat:
+    path: "/opt/jumpserver-installer-{{ jumpserver_version }}.tar.gz"
+    checksum_algorithm: sha256
+  register: jumpserver_installer_stat
+  failed_when: >-
+    jumpserver_installer_stat.stat.checksum | default('') !=
+    jumpserver_installer_checksum | regex_replace('^sha256:', '')
+  when:
+    - jumpserver_installer_checksum | length > 0
+    - not ansible_check_mode
+
+- name: Extraer instalador
+  ansible.builtin.unarchive:
+    src: "/opt/jumpserver-installer-{{ jumpserver_version }}.tar.gz"
+    dest: /opt
+    remote_src: true
+    creates: "{{ jumpserver_installer_dir }}/jmsctl.sh"
+
+# config.txt guarda la contraseña de la base (DB_PASSWORD). Si se regenera
+# pero quedan datos viejos de postgres, jms upgrade_db reintenta la conexión
+# indefinidamente y la instalación parece colgada.
+- name: Verificar si existe configuración previa
+  ansible.builtin.stat:
+    path: /opt/jumpserver/config/config.txt
+  register: jumpserver_config_stat
+
+- name: Verificar si existen datos previos de la base
+  ansible.builtin.stat:
+    path: "{{ jumpserver_volume_dir }}/postgresql"
+  register: jumpserver_pgdata_stat
+
+- name: Evitar datos de postgres sin su configuración
+  ansible.builtin.assert:
+    that: jumpserver_config_stat.stat.exists or not jumpserver_pgdata_stat.stat.exists
+    fail_msg: >-
+      Existe {{ jumpserver_volume_dir }}/postgresql pero no /opt/jumpserver/config/config.txt:
+      la contraseña nueva no coincidiría con la de la base. Para reinstalar desde cero,
+      borrar /opt/jumpserver y {{ jumpserver_volume_dir }} juntos.
+
+- name: Crear configuración inicial sin sobrescribir secretos existentes
+  ansible.builtin.copy:
+    src: "{{ jumpserver_installer_dir }}/config-example.txt"
+    dest: /opt/jumpserver/config/config.txt
+    remote_src: true
+    force: false
+    owner: root
+    group: root
+    mode: "0600"
+
+- name: Configurar JumpServer conservando claves generadas por el instalador
+  ansible.builtin.lineinfile:
+    path: /opt/jumpserver/config/config.txt
+    regexp: "^{{ item.key }}="
+    line: "{{ item.key }}={{ item.value }}"
+    mode: "0600"
+  loop: "{{ jumpserver_config | dict2items }}"
+  vars:
+    jumpserver_config:
+      USE_XPACK: "0"
+      VOLUME_DIR: "{{ jumpserver_volume_dir }}"
+      DOCKER_SUBNET: "{{ jumpserver_docker_subnet }}"
+      USE_IPV6: "0"
+      HTTP_PORT: "{{ jumpserver_http_port }}"
+      DOMAINS: "{{ jumpserver_domains }}"
+      TZ: "{{ jumpserver_timezone }}"
+      LANGUAGE_CODE: "{{ jumpserver_language }}"
+      SESSION_COOKIE_AGE: "1800"
+      SESSION_EXPIRE_AT_BROWSER_CLOSE: "true"
+      INSTALLATION_TELEMETRY_ENABLED: "false"
+  no_log: true
+  notify: Reiniciar JumpServer
+
+- name: Crear directorio protegido de registros de instalación
+  ansible.builtin.file:
+    path: /var/log/jumpserver-installer
+    state: directory
+    owner: root
+    group: root
+    mode: "0700"
+
+- name: Instalar ejecutor con registro protegido
+  ansible.builtin.copy:
+    src: install-jumpserver.sh
+    dest: /usr/local/sbin/ansible-install-jumpserver
+    owner: root
+    group: root
+    mode: "0700"
+
+- name: Instalar JumpServer y sus dependencias sin interacción
+  ansible.builtin.command:
+    argv:
+      - /bin/bash
+      - /usr/local/sbin/ansible-install-jumpserver
+      - "{{ jumpserver_installer_dir }}"
+      - /var/log/jumpserver-installer
+      - "{{ jumpserver_install_timeout | int | string }}"
+    creates: "{{ jumpserver_installer_dir }}/.ansible-installed"
+  when: not ansible_check_mode
+
+- name: Marcar instalación completada solamente tras éxito
+  ansible.builtin.copy:
+    dest: "{{ jumpserver_installer_dir }}/.ansible-installed"
+    content: "{{ jumpserver_version }}\n"
+    mode: "0600"
+  when: not ansible_check_mode
