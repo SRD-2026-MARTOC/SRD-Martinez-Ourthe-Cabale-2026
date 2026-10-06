@@ -7,3 +7,10 @@
   ansible.builtin.import_tasks: 02_ssh-hard.yml
   tags: [ssh]
 
+- name: Auditoria (auditd)
+  ansible.builtin.import_tasks: 03_auditd.yml
+  tags: [auditd]
+
+- name: Firewall (firewalld)
+  ansible.builtin.import_tasks: 04_firewall.yml
+  tags: [firewall]

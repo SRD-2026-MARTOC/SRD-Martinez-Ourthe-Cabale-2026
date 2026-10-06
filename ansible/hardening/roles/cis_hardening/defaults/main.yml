@@ -9,3 +9,41 @@ cis_ssh_max_auth_tries: 4
 cis_ssh_login_grace_time: 60
 cis_ssh_client_alive_interval: 15
 cis_ssh_client_alive_count_max: 3
+
+## auditd (CIS seccion 6.2)
+# Parametros de kernel: auditar procesos que arrancan antes que auditd
+cis_auditd_backlog_limit: 8192
+# Tamaño (MB) de cada archivo de log; con keep_logs no se borran los rotados
+cis_auditd_max_log_file: 32
+cis_auditd_max_log_file_action: keep_logs
+cis_auditd_space_left_action: email
+cis_auditd_action_mail_acct: root
+# CIS pide single/halt: si el disco de logs se llena, el sistema deja de operar
+# antes que seguir sin auditoria
+cis_auditd_admin_space_left_action: single
+cis_auditd_disk_full_action: single
+cis_auditd_disk_error_action: single
+# UID desde el cual se consideran usuarios humanos (UID_MIN de login.defs)
+cis_auditd_uid_min: 1000
+# -e 2: reglas inmutables hasta el próximo reinicio
+cis_auditd_immutable: true
+# Directorios excluidos al buscar binarios setuid/setgid (capas de contenedores)
+cis_auditd_privileged_exclude:
+  - /var/lib/docker
+  - /var/lib/containers
+  - /data
+
+## firewalld (CIS seccion 4)
+cis_firewall_zone: public
+# Servicios/puertos permitidos en la zona por defecto. Cada host puede
+# sobreescribirlos (ej. http/https en servidores web)
+cis_firewall_allowed_services:
+  - ssh
+cis_firewall_allowed_ports: []
+# Servicios que Rocky habilita por defecto y no se usan
+cis_firewall_removed_services:
+  - cockpit
+  - dhcpv6-client
+# Si se completa, SSH solo se acepta desde estas redes (rich rules) y se quita
+# el servicio ssh abierto a todos. Incluir siempre la red del controlador Ansible
+cis_firewall_ssh_cidrs: []

@@ -1,2 +1,9 @@
 # Clave privada SSH de sysadmin (nunca subir al repo)
 sysadmin_ed25519
+
+
+#Variables terraform
+#
+terraform/app-hardening-dmz/terraform.tfvars
+terraform/jumpserver-v3/terraform.tfvars
+terraform/vm-gestion-iam/terraform.tfvars

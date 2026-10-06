@@ -13,3 +13,7 @@ output "vm_ipv4_addresses" {
 output "vm_vlan" {
   value = module.vm.vm_vlan
 }
+
+output "ansible_inventory" {
+  value = local_file.ansible_inventory.filename
+}
