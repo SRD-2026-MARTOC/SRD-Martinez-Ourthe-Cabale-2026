@@ -20,7 +20,11 @@
     - nftables
     - iptables
     - ip6tables
-  when: (item ~ '.service') in ansible_facts.services
+  # firewalld declara Conflicts= con estas unidades, así que systemd las lista
+  # como "not-found" aunque el paquete no esté instalado
+  when: >-
+    (item ~ '.service') in ansible_facts.services
+    and ansible_facts.services[item ~ '.service'].status != 'not-found'
 
 - name: Levantar firewalld
   ansible.builtin.service:

@@ -1,10 +1,17 @@
 ---
+# Desde EL10 /etc/audit/rules.d y augenrules vienen en el subpaquete audit-rules
 - name: Instalar auditd
   ansible.builtin.dnf:
-    name:
-      - audit
-      - audit-libs
+    name: "{{ ['audit', 'audit-libs'] + (['audit-rules'] if ansible_facts['distribution_major_version'] | int >= 10 else []) }}"
     state: present
+
+- name: Directorio de reglas de auditoria
+  ansible.builtin.file:
+    path: /etc/audit/rules.d
+    state: directory
+    owner: root
+    group: root
+    mode: "0750"
 
 - name: Habilitar auditd al arranque
   ansible.builtin.service:
@@ -103,7 +110,7 @@
   ansible.builtin.copy:
     dest: /etc/audit/rules.d/99-finalize.rules
     content: |
-      # {{ ansible_managed }}
+      # Ansible managed
       -e 2
     owner: root
     group: root
