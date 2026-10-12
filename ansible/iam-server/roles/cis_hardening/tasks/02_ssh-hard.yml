@@ -1,0 +1,33 @@
+---
+- name: Crear banner
+  ansible.builtin.copy:
+    dest: /etc/issue.net
+    content: |
+        ***************************************************************************
+                             NOTICE TO ALL USERS
+        ***************************************************************************
+        This computer system is the property of Obligatorio SRD - ORT - MARTOC and is for 
+        authorized users only. Unauthorized access, use, or modification of this 
+        system or its data is strictly prohibited and may subject the violator to 
+        criminal and/or civil penalties.
+
+        All activities on this system are logged and monitored. By continuing to 
+        use this system, you expressly consent to such monitoring.
+        ***************************************************************************
+    
+    owner: root
+    group: root
+    mode: "0644"
+
+- name: Modificar archivo sshd_config.d/01-cis-hardening.conf
+  ansible.builtin.template:
+    src: 01-cis-hardening.conf.j2
+    dest: /etc/ssh/sshd_config.d/01-cis-hardening.conf
+    owner: root
+    group: root
+    mode: "0600"
+  notify: Reload sshd
+
+- name: Validacion de config
+  ansible.builtin.command: sshd -t
+  changed_when: false

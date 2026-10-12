@@ -1,0 +1,17 @@
+[Unit]
+Description=IAM PostgreSQL
+Wants=network-online.target
+After=network-online.target
+[Container]
+Image={{ iam_postgres_image }}
+ContainerName=iam-postgres
+Network=host
+EnvironmentFile=/etc/iam-server/postgres.env
+Volume=/var/lib/iam-server/postgres:/var/lib/postgresql/data:Z
+Exec=postgres -c listen_addresses=127.0.0.1 -c password_encryption=scram-sha-256
+[Service]
+Restart=on-failure
+RestartSec=10
+TimeoutStartSec=900
+[Install]
+WantedBy=multi-user.target

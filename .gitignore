@@ -7,3 +7,6 @@ sysadmin_ed25519
 terraform/app-hardening-dmz/terraform.tfvars
 terraform/jumpserver-v3/terraform.tfvars
 terraform/vm-gestion-iam/terraform.tfvars
+
+#Ansible secrets
+/ansible/iam-server/secrets.yml

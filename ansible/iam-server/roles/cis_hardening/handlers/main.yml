@@ -1,0 +1,24 @@
+
+---
+
+#handler luego de aplicar config ssh
+- name: Reload sshd
+  ansible.builtin.service:
+    name: sshd
+    state: reloaded
+
+# systemctl restart auditd está bloqueado (RefuseManualStop): se le pide al
+# daemon que relea auditd.conf
+- name: Recargar configuracion de auditd
+  ansible.builtin.command: auditctl --signal reload
+  changed_when: true
+
+# Con -e 2 ya cargado las reglas no se pueden cambiar hasta reiniciar
+- name: Cargar reglas de auditd
+  ansible.builtin.shell: |
+    if auditctl -s | grep -q '^enabled 2'; then
+      echo "Reglas inmutables: se aplican en el proximo reinicio"
+      exit 0
+    fi
+    augenrules --load
+  changed_when: true
