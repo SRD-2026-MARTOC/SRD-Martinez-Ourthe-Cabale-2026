@@ -4,3 +4,8 @@
   become: true
   roles:
     - cis_hardening
+  tasks:
+    - name: Instalar agente Wazuh en la VM de hardening
+      ansible.builtin.import_tasks: wazuh-agent.yml
+      when: inventory_hostname == 'app-hardening-dmz'
+      tags: [wazuh]
