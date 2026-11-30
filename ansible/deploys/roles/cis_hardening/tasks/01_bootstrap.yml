@@ -11,7 +11,13 @@
 - name: "Habilitar acceso por consola de Proxmox (contraseña de {{ cis_admin_user }})"
   ansible.builtin.user:
     name: "{{ cis_admin_user }}"
-    password: "{{ cis_console_password_hash }}"
+    # Acepta el hash ($6$...) o la contraseña en texto plano (cifrada en el vault):
+    # si no empieza con "$" se convierte a SHA-512 con una sal fija por host,
+    # así el hash no cambia en cada corrida (idempotente)
+    password: >-
+      {{ cis_console_password_hash
+         if cis_console_password_hash is match('^\$')
+         else cis_console_password_hash | password_hash('sha512', (inventory_hostname | hash('sha256'))[:16]) }}
     password_lock: false
     update_password: always
   no_log: true

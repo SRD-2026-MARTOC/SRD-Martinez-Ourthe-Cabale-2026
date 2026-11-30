@@ -1,0 +1,41 @@
+---
+# Último paso del playbook: quita el acceso SSH temporal desde la VPN.
+# Desde acá la VM solo acepta SSH desde el JumpServer (cis_ssh_admin_sources).
+# La sesión SSH de Ansible ya establecida no se corta (sshd recarga sin matar
+# sesiones y firewalld mantiene las conexiones establecidas).
+
+- name: "Cierre: sshd sin orígenes temporales (AllowUsers solo JumpServer)"
+  ansible.builtin.template:
+    src: 01-cis-hardening.conf.j2
+    dest: /etc/ssh/sshd_config.d/01-cis-hardening.conf
+    owner: root
+    group: root
+    mode: "0600"
+  vars:
+    cis_ssh_bootstrap_active: false
+  register: cis_cierre_sshd
+
+- name: "Cierre: validar configuración de sshd"
+  ansible.builtin.command: sshd -t
+  changed_when: false
+
+- name: "Cierre: recargar sshd"
+  ansible.builtin.service:
+    name: sshd
+    state: reloaded
+  when: cis_cierre_sshd.changed
+
+- name: "Cierre: quitar SSH temporal en firewalld"
+  ansible.posix.firewalld:
+    zone: "{{ cis_firewall_zone }}"
+    rich_rule: 'rule family="ipv4" source address="{{ item }}" service name="ssh" accept'
+    permanent: true
+    immediate: true
+    state: disabled
+  loop: "{{ cis_ssh_bootstrap_sources }}"
+
+- name: "Cierre: acceso final"
+  ansible.builtin.debug:
+    msg: >-
+      SSH ahora solo desde {{ cis_ssh_admin_sources | join(', ') }}.
+      Para volver a entrar: ssh -J sysadmin@10.0.42.42 sysadmin@{{ ansible_host }}

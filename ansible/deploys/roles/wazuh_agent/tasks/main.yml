@@ -35,6 +35,13 @@
     WAZUH_MANAGER: "{{ wazuh_manager_address }}"
     WAZUH_REGISTRATION_SERVER: "{{ wazuh_manager_address }}"
     WAZUH_AGENT_NAME: "{{ wazuh_agent_name }}"
+  # En --check el repositorio no se crea de verdad, así que dnf no encuentra el paquete
+  when: not ansible_check_mode
+
+- name: "Modo --check: el agente no se simula"
+  ansible.builtin.debug:
+    msg: "En modo --check no se crea el repositorio de Wazuh; la instalación del agente se valida en la ejecución real."
+  when: ansible_check_mode
 
 - name: Habilitar e iniciar el agente Wazuh
   ansible.builtin.systemd:

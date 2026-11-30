@@ -67,7 +67,7 @@ scp -i sysadmin_ed25519 sysadmin@10.0.50.10:/tmp/oscap-antes.html evidencias-har
 
 ```bash
 cd ansible/deploys
-ansible servidores -m ping                              # conectividad
+ansible servidores -m ping --ask-vault-pass             # conectividad
 ansible-playbook site.yml --check --diff --ask-vault-pass   # opcional: qué va a cambiar
 ansible-playbook site.yml --ask-vault-pass              # hardening + agente Wazuh
 cd ../..
@@ -76,21 +76,39 @@ cd ../..
 > La primera corrida **reinicia la VM** (parámetros `audit=1` del kernel); el playbook espera a que vuelva.
 > `sshd -T` muestra el archivo, no el daemon: para probar de verdad, intentar un login (root / contraseña / origen no permitido).
 > Solo una parte: `--tags ssh` · `auditd` · `firewall` · `wazuh`.
+> **Último paso del playbook (cierre):** quita la VPN `192.168.100.0/24` de firewalld y de `AllowUsers`. Desde ahí **SSH solo vía JumpServer `10.0.42.42`**.
+
+Volver a correr el playbook después del cierre (pasa por el JumpServer):
+```bash
+cd ansible/deploys
+ansible-playbook site.yml --ask-vault-pass -e "ansible_ssh_common_args='-o StrictHostKeyChecking=accept-new -o ProxyCommand=\"ssh -i $PWD/../../sysadmin_ed25519 -W %h:%p sysadmin@10.0.42.42\"'"
+```
 
 ### 1.5 Estado "después"
 
+Después del playbook ya no se entra desde la VPN. **Login vía JumpServer** (usuario de FreeIPA + OTP):
 ```bash
-ssh -i sysadmin_ed25519 sysadmin@10.0.50.10
+ssh mario.ourthecabale@10.0.42.42 -p 2242
+```
+→ en el menú de JumpServer elegir el activo `vm-hardening-dmz` (cuenta `sysadmin`).
+
+Alternativa con la llave (salto SSH por el JumpServer):
+```bash
+eval "$(ssh-agent -s)" && ssh-add sysadmin_ed25519
+ssh -J sysadmin@10.0.42.42 sysadmin@10.0.50.10
+```
+```bash
 sudo firewall-cmd --list-all            # sin servicio ssh abierto, sin cockpit/dhcpv6
-sudo firewall-cmd --list-rich-rules     # SSH solo desde 192.168.100.0/24 y 10.0.42.42/32
+sudo firewall-cmd --list-rich-rules     # SSH solo desde 10.0.42.42/32
 sudo auditctl -l | grep -E 'identity|logins|perm_mod'   # reglas (passwd/shadow, logins)
 sudo auditctl -s | grep enabled         # enabled 2 = reglas inmutables
 sudo cat /etc/ssh/sshd_config.d/01-cis-hardening.conf
-sudo sshd -T | grep -Ei 'passwordauth|pubkeyauth|permitroot|allowusers'
+sudo sshd -T | grep -Ei 'passwordauth|pubkeyauth|permitroot|allowusers'   # allowusers sysadmin@10.0.42.42/32
 systemctl status wazuh-agent            # active (running)
 ```
-SSH desde un origen no permitido (ej. desde `10.0.20.30`) → debe fallar:
+SSH directo desde la VPN (sin JumpServer) → **debe fallar**:
 ```bash
+ssh -o ConnectTimeout=5 -i sysadmin_ed25519 sysadmin@10.0.50.10   # timeout / rechazado
 nc -zv -w 5 10.0.50.10 22
 ```
 Consola de Proxmox: VM → Console → `sysadmin` + contraseña del vault (SSH sigue solo con llave).
@@ -107,7 +125,7 @@ sudo grep -o '<score[^>]*>[0-9.]*' /tmp/oscap-despues.xml
 sudo chown sysadmin /tmp/oscap-despues.html
 ```
 ```bash
-scp -i sysadmin_ed25519 sysadmin@10.0.50.10:/tmp/oscap-despues.html evidencias-hardening/
+scp -J sysadmin@10.0.42.42 sysadmin@10.0.50.10:/tmp/oscap-despues.html evidencias-hardening/
 ```
 
 **Wazuh SCA** (política `cis_rocky_linux_10`, corre al iniciar el agente y cada 12 h):

@@ -7,3 +7,12 @@
     - role: cis_hardening
     - role: wazuh_agent
       tags: [wazuh]
+  # Siempre al final: quita el acceso SSH temporal desde la VPN y deja solo
+  # el JumpServer. Después de esto, para volver a correr el playbook hay que
+  # pasar por el JumpServer (ver ansible.cfg / machete).
+  post_tasks:
+    - name: Cerrar el acceso SSH temporal (solo JumpServer)
+      ansible.builtin.include_role:
+        name: cis_hardening
+        tasks_from: cierre_acceso.yml
+      tags: [always]

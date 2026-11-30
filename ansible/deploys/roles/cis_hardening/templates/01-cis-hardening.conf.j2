@@ -12,8 +12,9 @@ IgnoreRhosts yes
 PermitUserEnvironment no
 
 # --- Control de acceso (lista blanca) ---
-{% if cis_ssh_admin_sources %}
-AllowUsers{% for src in cis_ssh_admin_sources %} {{ cis_ssh_allow_users }}@{{ src }}{% endfor %}
+{% set ssh_sources = cis_ssh_admin_sources + (cis_ssh_bootstrap_sources if cis_ssh_bootstrap_active | bool else []) %}
+{% if ssh_sources %}
+AllowUsers{% for src in ssh_sources %} {{ cis_ssh_allow_users }}@{{ src }}{% endfor %}
 
 {% else %}
 AllowUsers {{ cis_ssh_allow_users }}
