@@ -1,4 +1,0 @@
----
-# Copiar como vault.yml y cifrar:  ansible-vault encrypt group_vars/all/vault.yml
-# Hash de la contraseña de consola de sysadmin:  openssl passwd -6
-cis_console_password_hash: "$6$REEMPLAZAR..."

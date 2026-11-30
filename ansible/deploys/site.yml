@@ -2,6 +2,7 @@
 - name: Hardening CIS L1 Server + agente Wazuh
   hosts: servidores
   become: true
+  force_handlers: true
   roles:
     - role: cis_hardening
     - role: wazuh_agent

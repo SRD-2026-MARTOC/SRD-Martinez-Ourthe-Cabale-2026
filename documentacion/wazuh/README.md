@@ -8,8 +8,8 @@ Copiado de `wazuh-server` (10.0.42.15), `/var/ossec/`.
 | `rules/ssh_after_hours_rules.xml` | `etc/rules/ssh_after_hours_rules.xml` |
 | `decoders/dns_keycloak_decoder.xml` | `etc/decoders/dns_keycloak_decoder.xml` |
 | `lists/dominios-maliciosos` | `etc/lists/dominios-maliciosos` (2096 dominios) |
-| `scripts/update-wazuh-domains.py` | `/usr/local/bin/update-wazuh-domains.py` (genera la lista desde URLhaus; ejecución manual) |
-| `active-response/keycloak-revoke.py` | `active-response/bin/keycloak-revoke.py` |
+| `../../scripts/wazuh-dominios/update-wazuh-domains.py` | `/usr/local/bin/update-wazuh-domains.py` (genera la lista desde URLhaus; ejecución manual) |
+| `../../scripts/keycloak-revoke/keycloak-revoke.py` | `active-response/bin/keycloak-revoke.py` |
 | `active-response/ossec.conf-extracto.xml` | bloques de `etc/ossec.conf` |
 
 ## Reglas

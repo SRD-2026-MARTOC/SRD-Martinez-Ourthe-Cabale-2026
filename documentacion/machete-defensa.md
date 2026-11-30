@@ -75,6 +75,8 @@ ansible-playbook site.yml --ask-vault-pass              # hardening + agente Waz
 cd ../..
 ```
 > Sin `group_vars/all/vault.yml` correr sin `--ask-vault-pass` (no se configura la contraseña de consola).
+> La primera corrida **reinicia la VM** (parámetros `audit=1` del kernel); el playbook espera a que vuelva.
+> `sshd -T` muestra el archivo, no el daemon: para probar de verdad, intentar un login (root / contraseña / origen no permitido).
 > Solo una parte: `--tags ssh` · `auditd` · `firewall` · `wazuh`.
 
 ### 1.5 Estado "después"

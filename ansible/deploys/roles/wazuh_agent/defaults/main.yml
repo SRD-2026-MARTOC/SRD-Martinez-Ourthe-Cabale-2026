@@ -2,4 +2,8 @@
 # Manager de Wazuh al que se enrola el agente (registro por 1515, eventos por 1514)
 wazuh_manager_address: "10.0.42.15"
 wazuh_agent_name: "{{ inventory_hostname }}"
-wazuh_agent_package: wazuh-agent
+# Misma versión que el manager (4.14.8): un agente más nuevo que el manager no se conecta
+wazuh_agent_package: wazuh-agent-4.14.8
+# Clave de firma de los paquetes (ID corto de la clave pública de Wazuh)
+wazuh_gpg_key_url: https://packages.wazuh.com/key/GPG-KEY-WAZUH
+wazuh_gpg_key_id: "29111145"

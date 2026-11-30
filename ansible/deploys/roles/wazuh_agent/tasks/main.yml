@@ -1,8 +1,16 @@
 ---
+# Se usa "rpm --import" en lugar de rpm_key/get_url: con ansible-core 2.14 esos
+# módulos fallan al descargar por HTTPS en Rocky 10 (Python 3.12, error
+# "unexpected keyword argument 'cert_file'"). rpm descarga la clave por su cuenta.
+- name: Verificar si la clave de Wazuh ya está importada
+  ansible.builtin.command: rpm -q gpg-pubkey-{{ wazuh_gpg_key_id }}
+  register: wazuh_gpg_key
+  changed_when: false
+  failed_when: false
+
 - name: Importar la clave de firma de Wazuh
-  ansible.builtin.rpm_key:
-    key: https://packages.wazuh.com/key/GPG-KEY-WAZUH
-    state: present
+  ansible.builtin.command: rpm --import {{ wazuh_gpg_key_url }}
+  when: wazuh_gpg_key.rc != 0
 
 # Repositorio deshabilitado: solo se usa para instalar el agente, así un
 # "dnf update" no actualiza el agente a una versión más nueva que el manager
@@ -11,7 +19,7 @@
     name: wazuh
     description: Repositorio oficial de Wazuh
     baseurl: https://packages.wazuh.com/4.x/yum/
-    gpgkey: https://packages.wazuh.com/key/GPG-KEY-WAZUH
+    gpgkey: "{{ wazuh_gpg_key_url }}"
     gpgcheck: true
     enabled: false
     state: present

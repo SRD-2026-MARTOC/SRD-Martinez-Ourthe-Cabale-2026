@@ -41,6 +41,7 @@
     | select('match', '^args=')
     | reject('search', 'audit_backlog_limit=' ~ cis_auditd_backlog_limit)
     | list | length > 0
+  notify: Reiniciar para aplicar parametros del kernel
 
 - name: Configurar retencion y acciones ante falta de espacio
   ansible.builtin.lineinfile:
@@ -123,4 +124,13 @@
     path: /etc/audit/rules.d/99-finalize.rules
     state: absent
   when: not cis_auditd_immutable
+  notify: Cargar reglas de auditd
+
+# Red de seguridad: si las reglas en disco no coinciden con las cargadas
+# (por ejemplo, porque una corrida anterior se cortó antes de los handlers),
+# se cargan acá. Con -e 2 activo no se pueden cambiar hasta reiniciar.
+- name: Verificar si las reglas de auditd están cargadas
+  ansible.builtin.command: augenrules --check
+  register: cis_augenrules_check
+  changed_when: "'should be updated' in (cis_augenrules_check.stdout ~ cis_augenrules_check.stderr)"
   notify: Cargar reglas de auditd

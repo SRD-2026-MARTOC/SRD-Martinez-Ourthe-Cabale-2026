@@ -23,6 +23,8 @@ cis_ssh_client_alive_interval: 15
 cis_ssh_client_alive_count_max: 3
 
 ## auditd (CIS seccion 6.2)
+# Reiniciar automáticamente si cambian audit=1 / audit_backlog_limit del kernel
+cis_reboot_allowed: true
 # Parametros de kernel: auditar procesos que arrancan antes que auditd
 cis_auditd_backlog_limit: 8192
 # Tamaño (MB) de cada archivo de log; con keep_logs no se borran los rotados

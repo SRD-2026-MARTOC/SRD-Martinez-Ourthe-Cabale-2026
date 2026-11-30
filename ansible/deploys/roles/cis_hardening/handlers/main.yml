@@ -22,3 +22,12 @@
     fi
     augenrules --load
   changed_when: true
+
+# audit=1 y audit_backlog_limit solo toman efecto al reiniciar. Al volver,
+# audit-rules.service carga las reglas (incluido -e 2) y sshd arranca con la
+# configuración nueva. Se puede desactivar con cis_reboot_allowed: false
+- name: Reiniciar para aplicar parametros del kernel
+  ansible.builtin.reboot:
+    msg: "Reinicio por hardening CIS (parametros de auditoria del kernel)"
+    reboot_timeout: 600
+  when: cis_reboot_allowed | bool
