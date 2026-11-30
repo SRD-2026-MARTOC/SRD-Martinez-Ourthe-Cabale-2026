@@ -1,0 +1,30 @@
+<!-- Extracto de /var/ossec/etc/ossec.conf (wazuh-server) -->
+
+<!-- Reingesta del log de la respuesta automática -->
+<localfile>
+  <log_format>json</log_format>
+  <location>/var/ossec/logs/keycloak-revoke.json</location>
+</localfile>
+
+<!-- Caso 1: 3 fallos de OTP -> deshabilitar usuario en Keycloak -->
+<command>
+  <name>keycloak-revoke</name>
+  <executable>keycloak-revoke.py</executable>
+  <timeout_allowed>no</timeout_allowed>
+</command>
+
+<active-response>
+  <disabled>no</disabled>
+  <command>keycloak-revoke</command>
+  <location>server</location>
+  <rules_id>100205</rules_id>
+</active-response>
+
+<!-- Caso 2: SSH fuera de horario en web-server-php -> bloquear IP 60 s -->
+<active-response>
+  <disabled>no</disabled>
+  <command>firewall-drop</command>
+  <location>local</location>
+  <rules_id>100240,100241</rules_id>
+  <timeout>60</timeout>
+</active-response>

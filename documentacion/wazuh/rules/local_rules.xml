@@ -1,0 +1,131 @@
+<!-- Local rules -->
+
+<!-- Modify it at your will. -->
+<!-- Copyright (C) 2015, Wazuh Inc. -->
+
+<!-- Example -->
+<group name="local,syslog,sshd,">
+
+  <!--
+  Dec 10 01:02:02 host sshd[1234]: Failed none for root from 1.1.1.1 port 1066 ssh2
+  -->
+  <rule id="100001" level="5">
+    <if_sid>5716</if_sid>
+    <srcip>1.1.1.1</srcip>
+    <description>sshd: authentication failed from IP 1.1.1.1.</description>
+    <group>authentication_failed,pci_dss_10.2.4,pci_dss_10.2.5,</group>
+  </rule>
+
+</group>
+<group name="iam,keycloak,">
+  <rule id="100200" level="0">
+    <decoded_as>keycloak-event</decoded_as>
+    <description>Keycloak: evento de autenticación</description>
+  </rule>
+  <rule id="100201" level="3">
+    <if_sid>100200</if_sid>
+    <field name="kc_type" type="pcre2">^LOGIN$</field>
+    <description>Keycloak: login correcto de $(iam_user) en $(kc_client)</description>
+    <group>authentication_success,iam_auth_ok,</group>
+  </rule>
+  <rule id="100202" level="5">
+    <if_sid>100200</if_sid>
+    <field name="kc_type" type="pcre2">^LOGIN_ERROR$</field>
+    <description>Keycloak: login fallido de $(iam_user) en $(kc_client) ($(kc_error))</description>
+    <group>authentication_failed,iam_auth_failed,</group>
+  </rule>
+  <rule id="100203" level="8">
+    <if_sid>100202</if_sid>
+    <field name="kc_error" type="pcre2">user_disabled|user_temporarily_disabled</field>
+    <description>Keycloak: intento de login con cuenta deshabilitada o bloqueada ($(iam_user))</description>
+    <group>authentication_failed,iam_auth_failed,</group>
+  </rule>
+  <rule id="100204" level="8">
+    <if_sid>100202</if_sid>
+    <field name="kc_credential" type="pcre2">.+</field>
+    <description>Keycloak: fallo de OTP con contraseña correcta (userId $(kc_userid)) desde $(srcip)</description>
+    <mitre><id>T1621</id></mitre>
+    <group>authentication_failed,iam_mfa_failed,</group>
+  </rule>
+  <rule id="100205" level="12" frequency="3" timeframe="300">
+    <if_matched_sid>100204</if_matched_sid>
+    <same_field>kc_userid</same_field>
+    <description>Keycloak: 3 fallos de OTP en 5 minutos para el mismo usuario: posible contraseña comprometida</description>
+    <mitre><id>T1110</id></mitre>
+    <group>authentication_failures,iam_mfa_failed,</group>
+  </rule>  
+</group>
+
+<group name="iam,freeipa,">
+  <rule id="100210" level="0">
+    <decoded_as>389ds-security</decoded_as>
+    <description>FreeIPA: evento del log de seguridad LDAP</description>
+  </rule>
+  <rule id="100211" level="5">
+    <if_sid>100210</if_sid>
+    <field name="ds_event">^BIND_FAILED$</field>
+    <description>FreeIPA: bind LDAP fallido de $(iam_user) desde $(srcip) ($(ds_msg))</description>
+    <group>authentication_failed,iam_auth_failed,</group>
+  </rule>
+  <rule id="100212" level="10">
+    <if_sid>100211</if_sid>
+    <field name="ds_msg">^ACCOUNT_LOCKED$</field>
+    <description>FreeIPA: cuenta $(iam_user) bloqueada por intentos fallidos</description>
+    <group>authentication_failed,iam_auth_failed,</group>
+  </rule>
+  <rule id="100213" level="12">
+    <if_sid>100211</if_sid>
+    <field name="iam_user" type="pcre2">(?i)cn=Directory Manager|^Directory Manager$|^admin$</field>
+    <description>FreeIPA: bind fallido con cuenta privilegiada ($(iam_user)) desde $(srcip)</description>
+    <group>authentication_failed,iam_auth_failed,privileged,</group>
+  </rule>
+</group>
+
+<!-- Correlación entre fuentes (casos de uso de UEBA) -->
+<group name="iam,ueba,">
+  <rule id="100220" level="10" frequency="5" timeframe="120">
+    <if_matched_group>iam_auth_failed</if_matched_group>
+    <same_field>iam_user</same_field>
+    <description>IAM: 5 fallos para $(iam_user) en 2 minutos (Keycloak + LDAP): posible fuerza bruta</description>
+    <mitre><id>T1110.001</id></mitre>
+    <group>authentication_failures,</group>
+  </rule>
+  <rule id="100221" level="12" frequency="8" timeframe="120">
+    <if_matched_group>iam_auth_failed</if_matched_group>
+    <same_srcip />
+    <different_field>iam_user</different_field>
+    <description>IAM: fallos contra 8 usuarios distintos desde $(srcip): posible password spraying</description>
+    <mitre><id>T1110.003</id></mitre>
+    <group>authentication_failures,</group>
+  </rule>
+</group>
+<group name="local,dns,">
+  <rule id="100222" level="0">
+    <decoded_as>pf-unbound</decoded_as>
+    <description>pfSense Unbound: consulta DNS</description>
+  </rule>
+  <rule id="100223" level="10">
+    <if_sid>100222</if_sid>
+    <list field="url" lookup="match_key">etc/lists/dominios-maliciosos</list>
+    <description>Consulta DNS a dominio malicioso: $(url) desde $(srcip)</description>
+  </rule>
+</group>
+<group name="soar,keycloak,">
+  <rule id="100520" level="5">
+    <decoded_as>json</decoded_as>
+    <field name="script">^keycloak-revoke$</field>
+    <description>SOAR keycloak-revoke: $(status) para $(username)</description>
+  </rule>
+
+  <rule id="100521" level="8">
+    <if_sid>100520</if_sid>
+    <status type="pcre2">^(SUCCESS|ALREADY_CONTAINED)$</status>
+    <description>SOAR: usuario $(username) contenido en realm $(realm) (alerta origen $(alert_id))</description>
+  </rule>
+
+  <rule id="100522" level="12">
+    <if_sid>100520</if_sid>
+    <status type="pcre2">^(PARTIAL|ERROR|CONTAINED_WITH_ERRORS)$</status>
+    <description>SOAR: contención incompleta para $(username) - requiere revisión manual</description>
+  </rule>
+</group>

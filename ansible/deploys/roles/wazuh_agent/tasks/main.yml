@@ -1,0 +1,37 @@
+---
+- name: Importar la clave de firma de Wazuh
+  ansible.builtin.rpm_key:
+    key: https://packages.wazuh.com/key/GPG-KEY-WAZUH
+    state: present
+
+# Repositorio deshabilitado: solo se usa para instalar el agente, así un
+# "dnf update" no actualiza el agente a una versión más nueva que el manager
+- name: Configurar el repositorio RPM oficial de Wazuh
+  ansible.builtin.yum_repository:
+    name: wazuh
+    description: Repositorio oficial de Wazuh
+    baseurl: https://packages.wazuh.com/4.x/yum/
+    gpgkey: https://packages.wazuh.com/key/GPG-KEY-WAZUH
+    gpgcheck: true
+    enabled: false
+    state: present
+
+# Las variables WAZUH_* las lee el instalador del paquete para escribir el
+# manager en ossec.conf y enrolar el agente con su nombre
+- name: Instalar el agente Wazuh y configurar el registro inicial
+  ansible.builtin.dnf:
+    name: "{{ wazuh_agent_package }}"
+    enablerepo: wazuh
+    state: present
+  environment:
+    WAZUH_MANAGER: "{{ wazuh_manager_address }}"
+    WAZUH_REGISTRATION_SERVER: "{{ wazuh_manager_address }}"
+    WAZUH_AGENT_NAME: "{{ wazuh_agent_name }}"
+
+- name: Habilitar e iniciar el agente Wazuh
+  ansible.builtin.systemd:
+    name: wazuh-agent
+    enabled: true
+    state: started
+    daemon_reload: true
+  when: not ansible_check_mode

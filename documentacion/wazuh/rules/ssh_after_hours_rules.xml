@@ -1,0 +1,18 @@
+<group name="ssh,access_policy,ssh_after_hours,">
+
+  <rule id="100240" level="10">
+    <if_sid>5715</if_sid>
+    <location type="pcre2">^\(web-server-php\)\s</location>
+    <time>18:00-08:00</time>
+    <weekday>weekdays</weekday>
+    <description>SSH: acceso fuera del horario autorizado en web-server-php</description>
+  </rule>
+
+  <rule id="100241" level="10">
+    <if_sid>5715</if_sid>
+    <location type="pcre2">^\(web-server-php\)\s</location>
+    <weekday>weekends</weekday>
+    <description>SSH: acceso durante el fin de semana en web-server-php</description>
+  </rule>
+
+</group>

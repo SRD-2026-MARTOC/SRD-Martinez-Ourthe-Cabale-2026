@@ -44,7 +44,7 @@ module "vm" {
 # Inventario de Ansible para el playbook de hardening. Usa la IP fija (sin el
 # /prefijo), así se genera sin depender del guest agent.
 resource "local_file" "ansible_inventory" {
-  filename        = "${path.module}/../../ansible/hardening/inventory.ini"
+  filename        = "${path.module}/../../ansible/deploys/inventory.ini"
   file_permission = "0644"
   content = templatefile("${path.module}/inventory.ini.tftpl", {
     host_name = "app-hardening-dmz"

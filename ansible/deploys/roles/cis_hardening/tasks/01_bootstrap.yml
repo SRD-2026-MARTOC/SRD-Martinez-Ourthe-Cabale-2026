@@ -1,0 +1,25 @@
+---
+- name: "Cargar llave pública del administrador"
+  ansible.posix.authorized_key:
+    user: "{{ cis_admin_user }}"
+    key: "{{ lookup('file', cis_admin_pubkey_path) }}"
+    state: present
+
+# Consola de Proxmox: cloud-init deja la contraseña bloqueada, por lo que no se
+# puede iniciar sesión en la tty. Se asigna una contraseña (hash desde Vault)
+# que solo sirve para la consola local: sshd tiene PasswordAuthentication no.
+- name: "Habilitar acceso por consola de Proxmox (contraseña de {{ cis_admin_user }})"
+  ansible.builtin.user:
+    name: "{{ cis_admin_user }}"
+    password: "{{ cis_console_password_hash }}"
+    password_lock: false
+    update_password: always
+  no_log: true
+  when: cis_console_password_hash | length > 0
+
+- name: "Aviso: consola de Proxmox sin contraseña configurada"
+  ansible.builtin.debug:
+    msg: >-
+      cis_console_password_hash está vacía: {{ cis_admin_user }} no podrá
+      iniciar sesión por la consola de Proxmox. Definirla en group_vars/all/vault.yml.
+  when: cis_console_password_hash | length == 0

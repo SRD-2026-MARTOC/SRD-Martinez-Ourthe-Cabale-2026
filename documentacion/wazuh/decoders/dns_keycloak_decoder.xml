@@ -1,0 +1,104 @@
+<!-- Local Decoders -->
+
+<!-- Modify it at your will. -->
+<!-- Copyright (C) 2015, Wazuh Inc. -->
+
+<!--
+  - Allowed static fields:
+  - location   - where the log came from (only on FTS)
+  - srcuser    - extracts the source username
+  - dstuser    - extracts the destination (target) username
+  - user       - an alias to dstuser (only one of the two can be used)
+  - srcip      - source ip
+  - dstip      - dst ip
+  - srcport    - source port
+  - dstport    - destination port
+  - protocol   - protocol
+  - id         - event id
+  - url        - url of the event
+  - action     - event action (deny, drop, accept, etc)
+  - status     - event status (success, failure, etc)
+  - extra_data - Any extra data
+-->
+
+<decoder name="local_decoder_example">
+    <program_name>local_decoder_example</program_name>
+</decoder>
+<!-- Keycloak: eventos de autenticación -->
+<decoder name="keycloak-event">
+  <prematch type="pcre2">\[org\.keycloak\.events\]</prematch>
+</decoder>
+<decoder name="keycloak-event-fields">
+  <parent>keycloak-event</parent>
+  <regex type="pcre2">type="?(\w+)"?</regex>
+  <order>kc_type</order>
+</decoder>
+<decoder name="keycloak-event-fields">
+  <parent>keycloak-event</parent>
+  <regex type="pcre2">realmName="?([^",]+)</regex>
+  <order>kc_realm</order>
+</decoder>
+<decoder name="keycloak-event-fields">
+  <parent>keycloak-event</parent>
+  <regex type="pcre2">clientId="?([^",]+)</regex>
+  <order>kc_client</order>
+</decoder>
+<decoder name="keycloak-event-fields">
+  <parent>keycloak-event</parent>
+  <regex type="pcre2">ipAddress="?([^",]+)</regex>
+  <order>srcip</order>
+</decoder>
+<decoder name="keycloak-event-fields">
+  <parent>keycloak-event</parent>
+  <regex type="pcre2">error="?([^",]+)</regex>
+  <order>kc_error</order>
+</decoder>
+<decoder name="keycloak-event-fields">
+  <parent>keycloak-event</parent>
+  <regex type="pcre2">username="?([^",]+)</regex>
+  <order>iam_user</order>
+</decoder>
+
+<!-- FreeIPA / 389 DS: log de seguridad (binds fallidos) -->
+<decoder name="389ds-security">
+  <prematch type="pcre2">['"]event['"]:\s*['"]</prematch>
+</decoder>
+<decoder name="389ds-security-fields">
+  <parent>389ds-security</parent>
+  <regex type="pcre2">['"]event['"]:\s*['"](\w+)</regex>
+  <order>ds_event</order>
+</decoder>
+<decoder name="389ds-security-fields">
+  <parent>389ds-security</parent>
+  <regex type="pcre2">['"]dn['"]:\s*['"](?:uid=)?([^,'"]+)</regex>
+  <order>iam_user</order>
+</decoder>
+<decoder name="389ds-security-fields">
+  <parent>389ds-security</parent>
+  <regex type="pcre2">['"]client_ip['"]:\s*['"]([^'"]+)</regex>
+  <order>srcip</order>
+</decoder>
+<decoder name="389ds-security-fields">
+  <parent>389ds-security</parent>
+  <regex type="pcre2">['"]msg['"]:\s*['"](\w+)</regex>
+  <order>ds_msg</order>
+</decoder>
+<decoder name="keycloak-event-fields">
+  <parent>keycloak-event</parent>
+  <regex type="pcre2">userId="([0-9a-f-]{36})"</regex>
+  <order>kc_userid</order>
+</decoder>
+<decoder name="keycloak-event-fields">
+  <parent>keycloak-event</parent>
+  <regex type="pcre2">selected_credential_id="([^"]+)"</regex>
+  <order>kc_credential</order>
+</decoder>
+<decoder name="pf-unbound">
+  <prematch>info: \d+.\d+.\d+.\d+ \S+. \w+ IN</prematch>
+</decoder>
+
+<decoder name="pf-unbound-query">
+  <parent>pf-unbound</parent>
+  <regex>info: (\S+) (\S+). (\w+) IN</regex>
+  <order>srcip,url,dns_type</order>
+</decoder>

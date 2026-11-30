@@ -6,7 +6,15 @@ sysadmin_ed25519
 #
 terraform/app-hardening-dmz/terraform.tfvars
 terraform/jumpserver-v3/terraform.tfvars
-terraform/vm-gestion-iam/terraform.tfvars
 
-#Ansible secrets
-/ansible/iam-server/secrets.yml
+# Terraform: variables con secretos, estados y caché de providers
+**/terraform.tfvars
+**/*.tfvars
+!**/*.tfvars.example
+**/*.tfstate
+**/*.tfstate.*
+**/.terraform/
+
+# Secretos de Ansible
+**/vault.yml
+**/secrets.yml

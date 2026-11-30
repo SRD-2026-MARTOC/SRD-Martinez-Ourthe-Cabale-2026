@@ -1,0 +1,5 @@
+---
+# Manager de Wazuh al que se enrola el agente (registro por 1515, eventos por 1514)
+wazuh_manager_address: "10.0.42.15"
+wazuh_agent_name: "{{ inventory_hostname }}"
+wazuh_agent_package: wazuh-agent
