@@ -1,7 +1,5 @@
 # Machete defensa — Obligatorio SRD
 
-> `<COMPLETAR>` = dato a cargar antes de la defensa.
-
 ## Datos rápidos
 
 | Qué | Dónde |
@@ -137,11 +135,11 @@ Dashboard → Endpoints → `app-hardening-dmz` → Configuration Assessment →
 
 ## 3. Acceso administrativo (JumpServer)
 
-1. Conectar VPN: <COMPLETAR cliente/perfil>
+1. Conectar VPN: admin
 2. Abrir `http://10.0.42.42`
-3. Login **admin** (<COMPLETAR usuario>) → ve activos de servidores
-4. Login **común** (<COMPLETAR usuario>) → ve menos activos / falla
-5. Política: <COMPLETAR — grupo IAM → permiso de activos en JumpServer>
+3. Login **admin** (mario.ourthecabale) → ve activos de servidores
+4. Login **común** (pablo.rizzo) → ve menos activos / falla
+5. Política: Se importan los usuarios de jumpserver-admins, los cuales tienen diferentes permisos en JS
 
 ---
 
@@ -168,6 +166,71 @@ En el agente:
 sudo systemctl status wazuh-agent
 sudo tail -f /var/ossec/logs/ossec.log
 ```
+
+### 4.1 ¿Dónde se configuró cada cosa?
+
+**wazuh-server (`10.0.42.15`)**
+
+| Qué | Archivo | Detalle |
+|---|---|---|
+| Config general del manager | `/var/ossec/etc/ossec.conf` | ver tabla de abajo |
+| Reglas propias (Keycloak, DNS, SOAR) | `/var/ossec/etc/rules/local_rules.xml` | 100200–100205, 100222–100223, 100520–100522 |
+| Reglas SSH fuera de horario | `/var/ossec/etc/rules/ssh_after_hours_rules.xml` | 100240, 100241 |
+| Decoders propios | `/var/ossec/etc/decoders/dns_keycloak_decoder.xml` | `keycloak-event`, `pf-unbound` |
+| Lista de dominios maliciosos | `/var/ossec/etc/lists/dominios-maliciosos` (+ `.cdb` compilado) | 2096 dominios |
+| Script que genera la lista | `/usr/local/bin/update-wazuh-domains.py` | URLhaus; manual: `sudo update-wazuh-domains.py --restart` |
+| SOAR 1: script | `/var/ossec/active-response/bin/keycloak-revoke.py` | API REST de Keycloak |
+| SOAR 1: secreto del cliente | `/var/ossec/active-response/keycloak/client_secret` | cliente `wazuh-soar` (no mostrar) |
+| SOAR 1: CA de confianza | `/var/ossec/active-response/keycloak/certs/ca_cdg.pem` | CDG Root CA |
+| SOAR 1: log de resultado | `/var/ossec/logs/keycloak-revoke.json` | reingestado → 100520/521/522 |
+| SOAR 2: script | `firewall-drop` (nativo, se ejecuta **en el agente** web-server-php) | `/var/ossec/active-response/bin/firewall-drop` |
+| Log de respuestas activas | `/var/ossec/logs/active-responses.log` | reglas nativas 651 / 652 |
+| Alertas | `/var/ossec/logs/alerts/alerts.json` | |
+| SSO SAML del dashboard | `/etc/wazuh-indexer/opensearch-security/config.yml` + `idp-metadata.xml` | realm `cdg`, cliente `wazuh-saml` |
+| Rol Keycloak → permiso | `/etc/wazuh-indexer/opensearch-security/roles_mapping.yml` | `soc-analyst`→`all_access`, `auditor`→`kc-readonly` |
+| Rol de solo lectura | `/etc/wazuh-indexer/opensearch-security/roles.yml` | `kc-readonly`, `vuln-readonly` |
+| Indexer solo en localhost | `/etc/wazuh-indexer/opensearch.yml` | `network.host: "127.0.0.1"` |
+| Dashboard | `/etc/wazuh-dashboard/opensearch_dashboards.yml`, `/usr/share/wazuh-dashboard/data/wazuh/config/wazuh.yml` | `run_as: true` |
+| Proxy al indexer (gestión vuln.) | `/etc/nginx/conf.d/indexer-proxy.conf` | `10.0.42.15:9443`, solo `10.0.20.30` |
+
+**Bloques de `ossec.conf` (manager)**
+
+| Bloque | Qué configura |
+|---|---|
+| `<remote>` `connection=secure` (1514/tcp) | Eventos de los agentes |
+| `<remote>` `connection=syslog` (514/udp, `allowed-ips 10.0.42.1`) | Logs de pfSense (DNS Unbound) |
+| `<ruleset>` → `<list>etc/lists/dominios-maliciosos</list>` | Carga la lista CDB |
+| `<ruleset>` → `<decoder_dir>etc/decoders` / `<rule_dir>etc/rules` | Decoders y reglas propias |
+| `<command>` `keycloak-revoke` | Ejecutable `keycloak-revoke.py`, sin timeout |
+| `<active-response>` `keycloak-revoke` · `location server` · `rules_id 100205` | SOAR 1 |
+| `<active-response>` `firewall-drop` · `location local` · `rules_id 100240,100241` · `timeout 60` | SOAR 2 |
+| `<localfile>` `json` → `/var/ossec/logs/keycloak-revoke.json` | Reingesta del resultado del SOAR 1 |
+
+```bash
+sudo grep -n -A6 '<active-response>' /var/ossec/etc/ossec.conf   # mostrar los SOAR
+sudo grep -n 'dominios-maliciosos' /var/ossec/etc/ossec.conf
+sudo /var/ossec/bin/wazuh-analysisd -t                          # validar reglas/decoders
+sudo /var/ossec/bin/wazuh-logtest                               # probar un log a mano
+```
+
+**Agentes**
+
+| Agente | Archivo | Qué tiene |
+|---|---|---|
+| `iam-ipa` (`10.0.20.20`) | `/var/ossec/etc/ossec.conf` | `<localfile>` `/var/log/keycloak/keycloak.log` (eventos de login/OTP) |
+| todos | `/var/ossec/etc/ossec.conf` | `<address>10.0.42.15</address>` (manager) |
+| todos (Rocky 10) | `/var/ossec/ruleset/sca/cis_rocky_linux_10.yml` | Política SCA CIS |
+| vm-hardening (Ansible) | `ansible/deploys/roles/wazuh_agent/` | Instalación y enrolamiento del agente |
+
+**Keycloak** (`https://keycloack.cdg.uy:8443`, realm `cdg`)
+
+| Qué | Dónde |
+|---|---|
+| Cliente del SOAR | Clients → `wazuh-soar` (roles `view-users`, `manage-users`) |
+| Cliente SSO de Wazuh | Clients → `wazuh-saml` |
+| Log que lee Wazuh | `/var/log/keycloak/keycloak.log` (VM IAM) |
+
+**Copias en el repo:** `documentacion/wazuh/` (reglas, decoders, lista, extracto de `ossec.conf`) y `scripts/` (`keycloak-revoke`, `wazuh-dominios`, `vulnmgmt`).
 
 ---
 
