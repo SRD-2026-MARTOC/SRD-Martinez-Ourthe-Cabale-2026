@@ -7,9 +7,9 @@
 | VM hardening (DMZ) | `10.0.50.10` |
 | JumpServer | `http://10.0.42.42` |
 | Wazuh manager | `10.0.42.15` |
-| Wazuh dashboard | `https://wazuh.cdg.uy` <COMPLETAR puerto> |
+| Wazuh dashboard | `https://wazuh.cdg.uy` |
 | Gestión vulnerabilidades | `10.0.20.30` |
-| IdP (Keycloak / FreeIPA) | `iam-ipa` <COMPLETAR URL> |
+| IdP (Keycloak / FreeIPA) | `keyclaock.cdg.uy / ipa.cdg.uy |
 | Clave SSH | `sysadmin_ed25519` (raíz del repo) |
 
 ```bash
@@ -78,12 +78,6 @@ cd ../..
 > Solo una parte: `--tags ssh` · `auditd` · `firewall` · `wazuh`.
 > **Último paso del playbook (cierre):** quita la VPN `192.168.100.0/24` de firewalld y de `AllowUsers`. Desde ahí **SSH solo vía JumpServer `10.0.42.42`**.
 
-Volver a correr el playbook después del cierre (pasa por el JumpServer):
-```bash
-cd ansible/deploys
-ansible-playbook site.yml --ask-vault-pass -e "ansible_ssh_common_args='-o StrictHostKeyChecking=accept-new -o ProxyCommand=\"ssh -i $PWD/../../sysadmin_ed25519 -W %h:%p sysadmin@10.0.42.42\"'"
-```
-
 ### 1.5 Estado "después"
 
 Después del playbook ya no se entra desde la VPN. **Login vía JumpServer** (usuario de FreeIPA + OTP):
@@ -92,11 +86,6 @@ ssh mario.ourthecabale@10.0.42.42 -p 2242
 ```
 → en el menú de JumpServer elegir el activo `vm-hardening-dmz` (cuenta `sysadmin`).
 
-Alternativa con la llave (salto SSH por el JumpServer):
-```bash
-eval "$(ssh-agent -s)" && ssh-add sysadmin_ed25519
-ssh -J sysadmin@10.0.42.42 sysadmin@10.0.50.10
-```
 ```bash
 sudo firewall-cmd --list-all            # sin servicio ssh abierto, sin cockpit/dhcpv6
 sudo firewall-cmd --list-rich-rules     # SSH solo desde 10.0.42.42/32
@@ -141,14 +130,12 @@ Dashboard → Endpoints → `app-hardening-dmz` → Configuration Assessment →
 
 | Mostrar | Dónde |
 |---|---|
-| IdP | Keycloak: <COMPLETAR URL> |
+| IdP | Keycloak: keycloack.cdg.uy |
 | Usuarios y grupos | FreeIPA → Identity → Users / Groups |
 | RBAC | Keycloak → Realm roles / Groups → mapeo a <COMPLETAR app> |
-| Autenticación contra IdP | Login en <COMPLETAR> |
-| SSO OIDC (no LDAP) | Botón "Login con Keycloak" en <COMPLETAR app> |
+| Autenticación contra IdP | Login en Jumpserver |
+| SSO OIDC (no LDAP) | Botón "Login con Keycloak" en Wazuh |
 | MFA | Keycloak → Authentication → OTP |
-| Logging | Keycloak → Realm settings → Events <COMPLETAR destino> |
-
 ---
 
 ## 3. Acceso administrativo (JumpServer)
@@ -156,7 +143,7 @@ Dashboard → Endpoints → `app-hardening-dmz` → Configuration Assessment →
 1. Conectar VPN: admin
 2. Abrir `http://10.0.42.42`
 3. Login **admin** (mario.ourthecabale) → ve activos de servidores
-4. Login **común** (pablo.rizzo) → ve menos activos / falla
+4. Login **común** (pablo.rizzo) → ve menos activos
 5. Política: Se importan los usuarios de jumpserver-admins, los cuales tienen diferentes permisos en JS
 
 ---

@@ -29,12 +29,12 @@ terraform plan        # revisar: 1 VM + el inventario de Ansible
 terraform apply
 ```
 
-Además de la VM, Terraform genera `ansible/hardening/inventory-jumpserver.ini`.
+Además de la VM, Terraform genera `ansible/deploys/inventory-jumpserver.ini`.
 
 ### 2. Probar la conexión
 
 ```bash
-cd ../../ansible/hardening
+cd ../../ansible/deploys
 ansible -i inventory-jumpserver.ini jumpservers -m ping
 ```
 

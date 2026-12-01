@@ -44,7 +44,7 @@ module "vm" {
 # Inventario de Ansible para el playbook de JumpServer. Va en un archivo propio
 # para no pisar inventory.ini, que lo genera terraform/app-hardening-dmz.
 resource "local_file" "ansible_inventory" {
-  filename        = "${path.module}/../../ansible/hardening/inventory-jumpserver.ini"
+  filename        = "${path.module}/../../ansible/deploys/inventory-jumpserver.ini"
   file_permission = "0644"
   content = templatefile("${path.module}/inventory.ini.tftpl", {
     host_name = "jumpserver"
