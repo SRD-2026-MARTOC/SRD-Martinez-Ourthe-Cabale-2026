@@ -1,5 +1,0 @@
----
-# Copiar como vault.yml y cifrar:  ansible-vault encrypt group_vars/all/vault.yml
-# Contraseña de consola de Proxmox para sysadmin: texto plano o hash $6$...
-# (el rol convierte el texto plano a SHA-512 antes de escribirlo en /etc/shadow).
-cis_console_password_hash: "REEMPLAZAR"
